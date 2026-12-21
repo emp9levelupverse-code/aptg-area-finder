@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AP-TG Area Finder</title>
+  <meta name="description" content="Every district, mandal, city, ward, village, area and PIN code in Andhra Pradesh and Telangana, with the number of people living there.">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f5f5c'/%3E%3Cpath d='M16 6a7 7 0 0 0-7 7c0 5.3 7 13 7 13s7-7.7 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z' fill='%23fff'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <h1>AP-TG Area Finder</h1>
+      <p class="lede">Every district, mandal, city, ward, village, area and PIN code in Andhra Pradesh and Telangana, with the number of people living there.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <form class="search" role="search" id="searchForm">
+      <label for="q" class="visually-hidden">District, city, area, village or PIN code</label>
+      <input id="q" type="search" autocomplete="off" spellcheck="false" autofocus
+             placeholder="Search a district, city, area, village or PIN code, e.g. East Godavari, Kakinada, Kukatpally, 500072">
+    </form>
+
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Level"></nav>
+    <p class="tab-note" id="tabNote"></p>
+
+    <div class="controls">
+      <span id="areaControls"><label class="toggle"><input type="checkbox" id="group"> One row per PIN code</label></span>
+      <button type="button" id="csv" class="btn" disabled>Download CSV</button>
+    </div>
+
+    <p id="status" class="status" aria-live="polite">Loading data…</p>
+
+    <div class="table-wrap">
+      <table id="results" hidden>
+        <thead><tr id="head"></tr></thead>
+        <tbody id="body"></tbody>
+      </table>
+    </div>
+    <div class="more"><button type="button" id="more" class="btn btn-quiet" hidden>Show more</button></div>
+    <p class="fulllist" id="fulllist" hidden>Need everything at once? <a href="data/ap-tg-all-areas.csv" download>Download every district, mandal, city, ward, village and area in one CSV</a>.</p>
+
+    <section class="notes" aria-labelledby="src-h">
+      <h2 id="src-h">About the numbers</h2>
+      <p><strong>People (Census 2011)</strong> is the official count from the Census of India, the latest government
+        census with published results. It is shown for districts, mandals and villages.</p>
+      <p><strong>* People / People now</strong> is today's estimate of everyone living in that place. It starts from
+        each village's and mandal's Census count, follows how each place has grown or shrunk since then using a
+        detailed population map, and is scaled so each state's total equals the Government of India's official
+        population projection for this year. Cities, wards and PIN codes
+        have no published government count, so only this estimate is shown for them.
+        All areas that share one PIN code show the same PIN-wide number, so don't add those rows together.</p>
+      <h2>Data sources</h2>
+      <ul id="sources">
+        <li>Census counts, districts, mandals and villages: Census of India, Office of the Registrar General (Government of India).</li>
+        <li>City, town and ward boundaries: Swachh Bharat Mission (Urban), Ministry of Housing and Urban Affairs.</li>
+        <li>Areas, PIN codes and PIN boundaries: India Post, via <a href="https://data.gov.in/" rel="noopener">data.gov.in</a> (Government Open Data License – India).</li>
+        <li>Growth to this year: Population Projections for India and States, National Commission on Population, Ministry of Health and Family Welfare (Government of India).</li>
+        <li>Where people live within each area: <a href="https://hub.worldpop.org/" rel="noopener">WorldPop</a>, University of Southampton (CC BY licence).</li>
+        <li>PIN code boundaries: <span id="bnd-src">India Post</span>.</li>
+      </ul>
+      <p class="fine" id="meta-line"></p>
+      <p class="fine">Area-level data only. This site holds no personal data and uses no cookies or tracking.</p>
+    </section>
+  </main>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

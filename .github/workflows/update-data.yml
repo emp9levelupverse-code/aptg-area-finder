@@ -1,0 +1,94 @@
+name: Update data
+
+# Rebuilds the people counts and area lists, then opens a pull request with the changes.
+#  - Monthly: picks up new / renamed post offices and PIN codes from India Post.
+#  - Each January the current year changes, so the WorldPop estimate for the new year is used
+#    automatically (WorldPop publishes one file per year up to 2030, aligned to official national totals).
+#
+# Needs (Settings -> Secrets and variables -> Actions):
+#   secret   DATA_GOV_IN_API_KEY   free key from data.gov.in (My Account -> API key)
+#   (optional) secret DATA_GOV_IN_API_KEY  for India Post's latest monthly directory; without it the
+#              GitHub mirror of the directory is used.
+
+on:
+  schedule:
+    - cron: "0 3 5 * *"   # 03:00 UTC on the 5th of every month
+  workflow_dispatch:
+    inputs:
+      year:
+        description: "Population year (blank = current year, max 2030)"
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      POP_YEAR: ${{ inputs.year }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Work out population year
+        id: year
+        run: echo "year=$(python -c 'import sys; sys.path.insert(0,"scripts"); import sources; print(sources.POP_YEAR)')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache population raster for this year
+        uses: actions/cache@v4
+        with:
+          path: data_raw/ind_pop_${{ steps.year.outputs.year }}_CN_100m_R2025A_v1.tif
+          key: worldpop-${{ steps.year.outputs.year }}
+
+      - name: Download population raster (about 750 MB, skipped if cached)
+        run: python scripts/download.py worldpop --yes
+
+      - name: Cache WorldPop 2015 raster (census anchor year)
+        uses: actions/cache@v4
+        with:
+          path: data_raw/ind_pop_2015_CN_100m_R2025A_v1.tif
+          key: worldpop-2015
+
+      - name: Download WorldPop 2015 raster (about 780 MB, skipped if cached)
+        run: POP_YEAR=2015 python scripts/download.py worldpop --yes
+
+      - name: Download boundaries and Census 2011 tables (about 220 MB)
+        run: python scripts/download.py boundaries census_mandals census_districts census_villages sbm_wards sbm_ulbs --yes
+
+      - name: Build PIN-area people counts
+        env:
+          DATA_GOV_IN_API_KEY: ${{ secrets.DATA_GOV_IN_API_KEY }}
+        run: |
+          if [ -n "$DATA_GOV_IN_API_KEY" ]; then
+            python scripts/build_areas.py --api
+          else
+            python scripts/download.py pincode_directory_mirror --yes
+            python scripts/build_areas.py
+          fi
+
+      - name: Build districts, mandals, cities, wards, villages
+        run: python scripts/build_places.py
+
+      - name: Validate
+        run: python scripts/validate_areas.py
+
+      - name: Open pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: data-update
+          add-paths: |
+            site/data/areas.json
+            site/data/places.json
+            site/data/ap-tg-all-areas.csv
+          commit-message: "Data update (people counts ${{ steps.year.outputs.year }})"
+          title: "Data update: people counts ${{ steps.year.outputs.year }}, latest India Post directory"
+          body: |
+            Automatic rebuild by `.github/workflows/update-data.yml`.
+            Check the build log's SUMMARY (PIN codes and people per state, top 20 PIN codes) before merging.

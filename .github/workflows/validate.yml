@@ -1,0 +1,39 @@
+name: Validate data
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate site/data/areas.json
+        run: python scripts/validate_areas.py site/data/areas.json
+      - name: Check site files exist
+        run: test -f site/index.html && test -f site/app.js && test -f site/style.css
+
+  # Optional: deploy from Actions only after validation passes.
+  # Turn on by setting repo variable DEPLOY_WITH_ACTIONS=true and secrets
+  # CLOUDFLARE_API_TOKEN (Pages:Edit) + CLOUDFLARE_ACCOUNT_ID. Use EITHER this OR
+  # Cloudflare's Git integration, not both (see README, "Deploy").
+  deploy:
+    needs: validate
+    if: github.event_name == 'push' && vars.DEPLOY_WITH_ACTIONS == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy site --project-name=${{ vars.CF_PAGES_PROJECT || 'aptg-area-finder' }} --branch=main

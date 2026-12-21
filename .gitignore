@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+data_raw/
+data_work/
+*.part
+.DS_Store
+Thumbs.db
+data_out/
