@@ -28,8 +28,14 @@
 
     <div class="controls">
       <span id="areaControls"><label class="toggle"><input type="checkbox" id="group"> One row per PIN code</label></span>
-      <button type="button" id="csv" class="btn" disabled>Download CSV</button>
+      <div class="actions">
+        <button type="button" id="copyAreas" class="btn btn-secondary" disabled title="Copy every value in the Area column (all matching rows, one per line)">Copy Areas</button>
+        <button type="button" id="copyPins" class="btn btn-secondary" disabled title="Copy every value in the PIN code column (all matching rows, one per line)">Copy PIN codes</button>
+        <button type="button" id="csv" class="btn" disabled>Download CSV</button>
+      </div>
     </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <p id="status" class="status" aria-live="polite">Loading data…</p>
 

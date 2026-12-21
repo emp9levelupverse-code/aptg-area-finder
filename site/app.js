@@ -235,23 +235,60 @@ function renderHead() {
   const tr = $("head");
   tr.replaceChildren();
   const s = state.sort[state.tab];
+  const copyColKeys = COPY_COL_KEYS[state.tab] || COPY_COL_KEYS_DEFAULT;
   for (const [key, label, opt, nosort] of TABS[state.tab].cols()) {
     const th = document.createElement("th");
     th.scope = "col";
     if (opt === NUM) th.className = "num";
-    if (nosort) { th.textContent = label; tr.appendChild(th); continue; }
-    th.setAttribute("aria-sort", s.key === key ? (s.dir > 0 ? "ascending" : "descending") : "none");
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = label;
-    b.addEventListener("click", () => {
-      if (s.key === key) s.dir *= -1;
-      else { s.key = key; s.dir = opt === NUM ? -1 : 1; }
-      compute();
-    });
-    th.appendChild(b);
+    const inner = document.createElement("span");
+    inner.className = "th-inner";
+    if (nosort) {
+      inner.textContent = label;
+    } else {
+      th.setAttribute("aria-sort", s.key === key ? (s.dir > 0 ? "ascending" : "descending") : "none");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "sort-btn";
+      b.textContent = label;
+      b.addEventListener("click", () => {
+        if (s.key === key) s.dir *= -1;
+        else { s.key = key; s.dir = opt === NUM ? -1 : 1; }
+        compute();
+      });
+      inner.appendChild(b);
+    }
+    if (copyColKeys.has(key) && state.view.length > 0) {
+      inner.appendChild(copyColumnButton(key, label));
+    }
+    th.appendChild(inner);
     tr.appendChild(th);
   }
+}
+
+function updateToolbarCopyButtons() {
+  const n = state.view.length;
+  const isAreas = state.tab === "areas";
+  const grouped = isAreas && $("group").checked;
+  const copyAreasBtn = $("copyAreas");
+  const copyPinsBtn = $("copyPins");
+
+  copyAreasBtn.hidden = !isAreas;
+  copyPinsBtn.hidden = !isAreas;
+  if (!isAreas) return;
+
+  copyAreasBtn.disabled = n === 0;
+  copyPinsBtn.disabled = n === 0;
+  for (const btn of [copyAreasBtn, copyPinsBtn]) {
+    clearTimeout(btn._resetTimer);
+    delete btn.dataset.origText;
+    btn.classList.remove("done");
+  }
+  copyAreasBtn.textContent = n ? `Copy all Areas (${nf.format(n)})` : "Copy all Areas";
+  copyAreasBtn.title = grouped
+    ? `Copy all ${nf.format(n)} PIN area lists (one row per line, matches current sort & filter)`
+    : `Copy all ${nf.format(n)} area names from the Area column (one per line, matches current sort & filter)`;
+  copyPinsBtn.textContent = n ? `Copy all PIN codes (${nf.format(n)})` : "Copy all PIN codes";
+  copyPinsBtn.title = `Copy all ${nf.format(n)} PIN codes (one per line, matches current sort & filter)`;
 }
 
 function render() {
@@ -268,6 +305,7 @@ function render() {
   $("results").hidden = n === 0;
   $("csv").disabled = n === 0;
   $("csv").textContent = n ? `Download CSV (${nf.format(n)} row${n === 1 ? "" : "s"})` : "Download CSV";
+  updateToolbarCopyButtons();
 }
 
 function appendPage() {
@@ -312,20 +350,84 @@ function appendPage() {
 
 // ---------------------------------------------------------------- copy buttons
 const COPYABLE = new Set(["office", "pin", "names", "city", "ward", "village", "mandal"]);
+const COPY_COL_KEYS_DEFAULT = new Set();
+const COPY_COL_KEYS = {
+  areas: new Set(["office", "pin", "names"]),
+};
+
+let toastTimer;
+function showToast(msg, isError = false) {
+  const el = $("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.toggle("error", isError);
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2200);
+}
 
 async function copyText(text) {
   try {
-    await navigator.clipboard.writeText(text);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
   } catch {
-    // Fallback for browsers without the async clipboard API.
+    // Fall through to execCommand fallback.
+  }
+  try {
     const ta = Object.assign(document.createElement("textarea"), { value: text });
+    ta.setAttribute("readonly", "");
     ta.style.position = "fixed";
+    ta.style.top = "-9999px";
     ta.style.opacity = "0";
     document.body.appendChild(ta);
+    ta.focus();
     ta.select();
-    document.execCommand("copy");
+    const ok = document.execCommand("copy");
     ta.remove();
+    return ok;
+  } catch {
+    return false;
   }
+}
+
+async function copyColumn(key, label, triggerBtn) {
+  if (!state.view.length) return;
+  const text = state.view.map((r) => (r[key] == null ? "" : String(r[key]))).join("\n");
+  const ok = await copyText(text);
+  const cleanLabel = label.replace("*", "");
+  if (ok) {
+    if (triggerBtn) {
+      const orig = triggerBtn.dataset.origText || triggerBtn.textContent;
+      triggerBtn.dataset.origText = orig;
+      triggerBtn.textContent = triggerBtn.classList.contains("copy-col") ? "✓ Copied" : `✓ Copied ${nf.format(state.view.length)}`;
+      triggerBtn.classList.add("done");
+      clearTimeout(triggerBtn._resetTimer);
+      triggerBtn._resetTimer = setTimeout(() => {
+        triggerBtn.textContent = orig;
+        triggerBtn.classList.remove("done");
+      }, 1500);
+    }
+    showToast(`Copied ${nf.format(state.view.length)} ${cleanLabel} row${state.view.length === 1 ? "" : "s"} (one per line)`);
+  } else {
+    showToast(`Could not copy ${cleanLabel}. Please try Download CSV.`, true);
+  }
+}
+
+function copyColumnButton(key, label) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "copy-col";
+  b.textContent = "Copy all";
+  const cleanLabel = label.replace("*", "");
+  b.title = `Copy all ${nf.format(state.view.length)} values in the "${cleanLabel}" column (one per line, matches current sort & filter)`;
+  b.setAttribute("aria-label", b.title);
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    copyColumn(key, label, b);
+  });
+  return b;
 }
 
 function copyButton(text, label) {
@@ -337,7 +439,11 @@ function copyButton(text, label) {
   b.setAttribute("aria-label", b.title);
   b.addEventListener("click", async (e) => {
     e.stopPropagation();
-    await copyText(text);
+    const ok = await copyText(text);
+    if (!ok) {
+      showToast("Copy failed in this browser.", true);
+      return;
+    }
     b.textContent = "✓";
     b.classList.add("done");
     setTimeout(() => { b.textContent = "⧉"; b.classList.remove("done"); }, 1200);
@@ -391,6 +497,11 @@ $("q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout
 $("group").addEventListener("change", compute);
 $("more").addEventListener("click", appendPage);
 $("csv").addEventListener("click", downloadCsv);
+$("copyAreas").addEventListener("click", () => {
+  const grouped = state.tab === "areas" && $("group").checked;
+  copyColumn(grouped ? "names" : "office", grouped ? "Areas in this PIN" : "Area", $("copyAreas"));
+});
+$("copyPins").addEventListener("click", () => copyColumn("pin", "PIN code", $("copyPins")));
 
 Promise.all([
   getJson("data/areas.json").then(loadAreas),
