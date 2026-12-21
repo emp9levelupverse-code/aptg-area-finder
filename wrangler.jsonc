@@ -1,0 +1,9 @@
+// Cloudflare Workers deploy settings (used by "npx wrangler deploy" in Workers Builds).
+// The site is plain static files: serve only the site/ folder, nothing else from the repository.
+{
+  "name": "aptg-area-finder",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./site"
+  }
+}
